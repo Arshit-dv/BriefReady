@@ -1,0 +1,58 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    background-color: #f9f7f2;
+    color: #151412;
+  }
+
+  body {
+    min-height: 100vh;
+    background-image:
+      linear-gradient(to right, rgba(21, 20, 18, 0.024) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(21, 20, 18, 0.024) 1px, transparent 1px);
+    background-size: 48px 48px;
+  }
+}
+
+.mark-confirmed {
+  background-color: #cbe6d8;
+  color: #123e2c;
+  box-shadow: inset 0 -2px 0 #195a3f;
+  padding: 1px 3px;
+  border-radius: 2px;
+}
+
+.mark-unclear {
+  background-color: #f5deb0;
+  color: #5d3605;
+  box-shadow: inset 0 -2px 0 #8a530b;
+  padding: 1px 3px;
+  border-radius: 2px;
+}
+
+.mark-vague {
+  background-color: #f3cfd4;
+  color: #5f1420;
+  box-shadow: inset 0 -2px 0 #8b2332;
+  padding: 1px 3px;
+  border-radius: 2px;
+}
+
+/* Refined scrollbars for the editorial reader */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #d5cfc3;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #b9b1a2;
+}
