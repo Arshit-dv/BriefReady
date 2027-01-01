@@ -6,6 +6,10 @@ import { RequirementsPanel } from "./RequirementsPanel";
 import { ProjectBriefPanel } from "./ProjectBriefPanel";
 import { ChecklistPanel } from "./ChecklistPanel";
 import { QuestionsPanel } from "./QuestionsPanel";
+import {
+  evaluateWorkspaceConsistency,
+  regenerateFromRecords,
+} from "@/lib/workspaceEngine";
 import type {
   AnalyzeResponse,
   ClarificationQuestion,
@@ -48,54 +52,63 @@ export function WorkspaceView({
     const nextRecords = analysis.records.map((r) => {
       if (r.id !== id) return r;
       const nextClass: Classification = patch.classification ?? r.classification;
+      const wasEdited =
+        patch.description !== undefined && patch.description !== r.description;
       return {
         ...r,
         ...patch,
         classification: nextClass,
         priority: nextClass === "Confirmed" ? null : r.priority ?? "MEDIUM",
+        provenance: wasEdited
+          ? ("user_edited" as const)
+          : r.provenance ?? ("source_verified" as const),
       };
     });
-    onUpdateAnalysis({
-      ...analysis,
-      records: nextRecords,
-      summary: {
-        ...analysis.summary,
-        total_requirements: nextRecords.length,
-        confirmed_count: nextRecords.filter((r) => r.classification === "Confirmed")
-          .length,
-        unclear_count: nextRecords.filter((r) => r.classification === "Unclear")
-          .length,
-        missing_count: nextRecords.filter((r) => r.classification === "Missing")
-          .length,
-      },
-    });
+    // Regenerate dependent Brief, Checklist, Exclusions, Questions, and Consistency report immediately.
+    onUpdateAnalysis(regenerateFromRecords(analysis, nextRecords));
+  };
+
+  const handleRebuildOutputs = () => {
+    onUpdateAnalysis(regenerateFromRecords(analysis, analysis.records));
   };
 
   const handleUpdateBrief = (project_brief: ProjectBrief) => {
-    onUpdateAnalysis({ ...analysis, project_brief });
+    const updated: AnalyzeResponse = { ...analysis, project_brief };
+    onUpdateAnalysis({
+      ...updated,
+      consistency: evaluateWorkspaceConsistency(updated),
+    });
   };
 
   const handleUpdateChecklist = (deliverables_checklist: DeliverableItem[]) => {
-    onUpdateAnalysis({
+    const updated: AnalyzeResponse = {
       ...analysis,
       deliverables_checklist,
       summary: {
         ...analysis.summary,
         deliverables_count: deliverables_checklist.length,
       },
+    };
+    onUpdateAnalysis({
+      ...updated,
+      consistency: evaluateWorkspaceConsistency(updated),
     });
   };
 
   const handleUpdateQuestions = (
     clarification_questions: ClarificationQuestion[]
   ) => {
-    onUpdateAnalysis({
+    const updated: AnalyzeResponse = {
       ...analysis,
       clarification_questions,
       summary: {
         ...analysis.summary,
         questions_count: clarification_questions.length,
       },
+    };
+    onUpdateAnalysis({
+      ...updated,
+      consistency: evaluateWorkspaceConsistency(updated),
     });
   };
 
@@ -224,8 +237,8 @@ export function WorkspaceView({
             }`}
           >
             {analysis.consistency.passed
-              ? `${analysis.consistency.checks.length}/${analysis.consistency.checks.length} Passed`
-              : "Check Issues"}
+              ? `${analysis.consistency.checks.filter((c) => c.severity !== "warning").length}/${analysis.consistency.checks.filter((c) => c.severity !== "warning").length} Passed${analysis.consistency.warnings.length > 0 ? " *" : ""}`
+              : "Blocking Issue"}
           </p>
         </button>
       </section>
@@ -233,17 +246,26 @@ export function WorkspaceView({
       {/* Expandable Consistency Validation Report */}
       {showConsistency && (
         <section className="mb-6 border border-rule bg-sheet px-5 py-4">
-          <div className="flex items-center justify-between border-b border-rule pb-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule pb-2.5">
             <h2 className="font-mono text-[11px] uppercase tracking-[0.12em] text-ink">
               Programmatic Consistency Checks
             </h2>
-            <button
-              type="button"
-              onClick={() => setShowConsistency(false)}
-              className="font-mono text-[10px] uppercase tracking-[0.08em] text-ink-muted hover:text-ink"
-            >
-              Close
-            </button>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={handleRebuildOutputs}
+                className="border border-rule bg-paper px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.08em] text-ink-soft hover:border-ink hover:text-ink"
+              >
+                Rebuild outputs from records
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowConsistency(false)}
+                className="font-mono text-[10px] uppercase tracking-[0.08em] text-ink-muted hover:text-ink"
+              >
+                Close
+              </button>
+            </div>
           </div>
           <ul className="mt-3 grid gap-2 sm:grid-cols-2">
             {analysis.consistency.checks.map((chk) => (
@@ -257,10 +279,18 @@ export function WorkspaceView({
                 </div>
                 <span
                   className={`shrink-0 font-mono text-[10px] uppercase tracking-[0.08em] ${
-                    chk.passed ? "text-confirmed-ink" : "text-missing-ink"
+                    chk.severity === "warning"
+                      ? "text-unclear-ink"
+                      : chk.passed
+                      ? "text-confirmed-ink"
+                      : "text-missing-ink"
                   }`}
                 >
-                  {chk.passed ? "Pass" : "Fail"}
+                  {chk.severity === "warning"
+                    ? "Note"
+                    : chk.passed
+                    ? "Pass"
+                    : "Fail"}
                 </span>
               </li>
             ))}

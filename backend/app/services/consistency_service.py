@@ -171,11 +171,21 @@ def validate_consistency(
             detail="Brief, deliverables checklist, and exclusions are internally consistent."
             if not contradictions
             else f"Contradictory items between deliverables and exclusions: {', '.join(contradictions)}",
+            severity="blocking",
         )
     )
+    if warnings:
+        checks.append(
+            ConsistencyCheck(
+                check_name="Label alignment notice",
+                passed=True,
+                detail=warnings[0],
+                severity="warning",
+            )
+        )
 
     return ConsistencyReport(
-        passed=all(c.passed for c in checks),
+        passed=all(c.passed for c in checks if c.severity == "blocking"),
         checks=checks,
         warnings=warnings,
     )

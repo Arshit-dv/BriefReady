@@ -66,6 +66,7 @@ class RequirementRecord(BaseModel):
     is_conflict: bool = False
     is_tentative: bool = False
     verification_status: Literal["verified", "not_applicable", "rejected"] = "verified"
+    provenance: Literal["source_verified", "user_edited", "manual"] = "source_verified"
 
 
 class RejectedRecord(BaseModel):
@@ -108,6 +109,7 @@ class DeliverableItem(BaseModel):
     source_record_id: str
     evidence_quote: str
     checked: bool = False
+    provenance: Literal["source_verified", "user_edited", "manual"] = "source_verified"
 
 
 class ClarificationQuestion(BaseModel):
@@ -123,6 +125,7 @@ class ConsistencyCheck(BaseModel):
     check_name: str
     passed: bool
     detail: str
+    severity: Literal["blocking", "warning"] = "blocking"
 
 
 class ConsistencyReport(BaseModel):

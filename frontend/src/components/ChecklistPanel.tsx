@@ -28,7 +28,18 @@ export function ChecklistPanel({
 
   const updateLabel = (id: string, label: string) => {
     onChangeChecklist(
-      checklist.map((item) => (item.id === id ? { ...item, label } : item))
+      checklist.map((item) =>
+        item.id === id
+          ? {
+              ...item,
+              label,
+              provenance:
+                item.provenance === "manual" || item.source_record_id === "USER"
+                  ? "manual"
+                  : "user_edited",
+            }
+          : item
+      )
     );
   };
 
@@ -47,8 +58,9 @@ export function ChecklistPanel({
         id: `DEL-USER-${String(nextNum).padStart(2, "0")}`,
         label: trimmed,
         source_record_id: "USER",
-        evidence_quote: "Added manually during human review",
+        evidence_quote: "Not stated in original client request",
         checked: false,
+        provenance: "manual",
       },
     ]);
     setNewLabel("");
@@ -108,10 +120,25 @@ export function ChecklistPanel({
                     }`}
                   />
                   <div className="mt-1 flex flex-wrap items-center gap-2 font-mono text-[10px] text-ink-muted">
+                    {item.provenance === "manual" || item.source_record_id === "USER" ? (
+                      <span className="border border-unclear-border bg-unclear-bg px-1.5 py-0.5 uppercase tracking-[0.06em] text-unclear-ink">
+                        Manual addition
+                      </span>
+                    ) : item.provenance === "user_edited" ? (
+                      <span className="border border-rule-strong bg-well px-1.5 py-0.5 uppercase tracking-[0.06em] text-ink-soft">
+                        User-edited
+                      </span>
+                    ) : (
+                      <span className="border border-confirmed-border bg-confirmed-bg px-1.5 py-0.5 uppercase tracking-[0.06em] text-confirmed-ink">
+                        Source-verified
+                      </span>
+                    )}
                     <span>{item.source_record_id}</span>
                     <span className="text-rule-strong">/</span>
                     <span className="italic">
-                      &ldquo;{item.evidence_quote}&rdquo;
+                      {item.provenance === "manual" || item.source_record_id === "USER"
+                        ? item.evidence_quote
+                        : `“${item.evidence_quote}”`}
                     </span>
                   </div>
                 </div>

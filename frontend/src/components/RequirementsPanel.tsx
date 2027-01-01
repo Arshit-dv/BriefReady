@@ -152,6 +152,11 @@ export function RequirementsPanel({
                           Priority: {rec.priority}
                         </span>
                       )}
+                      {rec.provenance === "user_edited" && (
+                        <span className="border border-rule-strong bg-well px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.06em] text-ink-soft">
+                          User-edited
+                        </span>
+                      )}
                     </div>
 
                     <div className="flex items-center gap-2">

@@ -1,5 +1,6 @@
 export type Classification = "Confirmed" | "Unclear" | "Missing";
 export type Priority = "HIGH" | "MEDIUM" | "LOW";
+export type Provenance = "source_verified" | "user_edited" | "manual";
 export type RequirementType =
   | "deliverable"
   | "feature"
@@ -30,6 +31,7 @@ export interface RequirementRecord {
   is_conflict: boolean;
   is_tentative: boolean;
   verification_status: "verified" | "not_applicable" | "rejected";
+  provenance?: Provenance;
 }
 
 export interface RejectedRecord {
@@ -65,6 +67,7 @@ export interface DeliverableItem {
   source_record_id: string;
   evidence_quote: string;
   checked: boolean;
+  provenance?: Provenance;
 }
 
 export interface ClarificationQuestion {
@@ -80,6 +83,7 @@ export interface ConsistencyCheck {
   check_name: string;
   passed: boolean;
   detail: string;
+  severity?: "blocking" | "warning";
 }
 
 export interface ConsistencyReport {

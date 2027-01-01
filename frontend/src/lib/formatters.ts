@@ -38,7 +38,7 @@ export function formatBriefAsText(brief: ProjectBrief): string {
     lines.push("");
   }
 
-  lines.push("Note: Assembled strictly from verified, confirmed client statements.");
+  lines.push("Note: Assembled strictly from confirmed records (subject to human review).");
   return lines.join("\n").trim();
 }
 
@@ -47,13 +47,33 @@ export function formatChecklistAsText(
   exclusions: DeliverableItem[]
 ): string {
   const lines: string[] = [];
-  lines.push("DELIVERABLES CHECKLIST (CONFIRMED ONLY)");
+  lines.push("DELIVERABLES CHECKLIST");
   lines.push("----------------------------------------");
-  if (checklist.length === 0) {
-    lines.push("No confirmed deliverables extracted yet.");
+  const sourceItems = checklist.filter(
+    (item) => item.provenance !== "manual" && item.source_record_id !== "USER"
+  );
+  const manualItems = checklist.filter(
+    (item) => item.provenance === "manual" || item.source_record_id === "USER"
+  );
+
+  if (sourceItems.length === 0) {
+    lines.push("No source-confirmed deliverables extracted.");
   } else {
-    checklist.forEach((item) => {
-      lines.push(`[${item.checked ? "x" : " "}] ${item.label}`);
+    sourceItems.forEach((item) => {
+      const tag =
+        item.provenance === "user_edited" ? " [Edited by reviewer]" : "";
+      lines.push(`[${item.checked ? "x" : " "}] ${item.label}${tag}`);
+    });
+  }
+
+  if (manualItems.length > 0) {
+    lines.push("");
+    lines.push("MANUALLY ADDED ITEMS (NOT IN ORIGINAL REQUEST)");
+    lines.push("----------------------------------------");
+    manualItems.forEach((item) => {
+      lines.push(
+        `[${item.checked ? "x" : " "}] ${item.label} [Manual addition — confirm with client]`
+      );
     });
   }
 

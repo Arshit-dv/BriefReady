@@ -1,9 +1,21 @@
 from __future__ import annotations
 
+import re
 from app.models.schemas import DeliverableItem, ProjectBrief, RequirementRecord
 
 
 TBC = "To be confirmed"
+
+
+def _norm_key(text: str) -> str:
+    return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9\s]+", "", text.lower())).strip()
+
+
+def _append_unique(target: list[str], seen: set[str], value: str) -> None:
+    key = _norm_key(value)
+    if key and key not in seen:
+        seen.add(key)
+        target.append(value)
 
 
 def generate_project_brief(
@@ -25,17 +37,23 @@ def generate_project_brief(
     responsibilities: list[str] = []
     other: list[str] = []
 
+    seen_d: set[str] = set()
+    seen_f: set[str] = set()
+    seen_e: set[str] = set()
+    seen_r: set[str] = set()
+    seen_o: set[str] = set()
+
     for rec in confirmed:
         if rec.requirement_type == "exclusion":
-            exclusions.append(rec.description)
+            _append_unique(exclusions, seen_e, rec.description)
         elif rec.requirement_type == "deliverable":
-            deliverables.append(rec.description)
+            _append_unique(deliverables, seen_d, rec.description)
         elif rec.requirement_type == "feature":
-            features.append(rec.description)
+            _append_unique(features, seen_f, rec.description)
         elif rec.requirement_type == "responsibility":
-            responsibilities.append(rec.description)
+            _append_unique(responsibilities, seen_r, rec.description)
         else:
-            other.append(rec.description)
+            _append_unique(other, seen_o, rec.description)
 
     open_fields: dict[str, str] = {}
     for rec in [*unclear, *missing]:
@@ -73,6 +91,8 @@ def generate_deliverables_checklist(
     """
     checklist: list[DeliverableItem] = []
     exclusions: list[DeliverableItem] = []
+    seen_d: set[str] = set()
+    seen_e: set[str] = set()
 
     d_idx = 1
     e_idx = 1
@@ -83,7 +103,11 @@ def generate_deliverables_checklist(
         if rec.is_tentative or rec.is_conflict:
             continue
 
+        key = _norm_key(rec.description)
         if rec.requirement_type == "exclusion":
+            if key in seen_e:
+                continue
+            seen_e.add(key)
             exclusions.append(
                 DeliverableItem(
                     id=f"EXC-{e_idx:03d}",
@@ -91,10 +115,14 @@ def generate_deliverables_checklist(
                     source_record_id=rec.id,
                     evidence_quote=rec.quote or "",
                     checked=False,
+                    provenance=rec.provenance,
                 )
             )
             e_idx += 1
         elif rec.requirement_type == "deliverable":
+            if key in seen_d:
+                continue
+            seen_d.add(key)
             checklist.append(
                 DeliverableItem(
                     id=f"DEL-{d_idx:03d}",
@@ -102,6 +130,7 @@ def generate_deliverables_checklist(
                     source_record_id=rec.id,
                     evidence_quote=rec.quote or "",
                     checked=False,
+                    provenance=rec.provenance,
                 )
             )
             d_idx += 1

@@ -24,8 +24,11 @@ From those verified records, BriefReady generates three editable, copy-ready del
 ## Key Engineering Highlights
 
 - **Deterministic Evidence Verification (Hallucination Mitigation):** Every `Confirmed` and `Unclear` record must carry an exact verbatim substring matched in Python with stored character offsets (`char_start`, `char_end`). Fabricated or paraphrased quotations are rejected, retried once against the LLM with targeted feedback, and excluded if verification still fails.
-- **Three-Way Classification Guardrails:** Rule-based post-processing ensures explicit negations remain `Confirmed` exclusions, tentative phrasing (`maybe`, `later`, `possibly`) is forced to `Unclear`, contradictions retain both conflicting quotes, and contextually ambiguous terms (`modern`, `simple`, `user-friendly`, `fast`, `scalable`, etc.) are flagged with actionable rationale.
-- **Seven-Point Consistency Gate:** Before returning any response, a programmatic validator checks quote integrity, brief isolation, checklist purity, exclusion separation, clarification coverage, question deduplication, and cross-output consistency.
+- **Live Editing Consistency & Provenance Tracking:** Reclassifying or editing any requirement immediately regenerates the Project Brief, Deliverables Checklist, Exclusions, Client Questions, summary counts, and 7-point consistency report via `frontend/src/lib/workspaceEngine.ts`. Every item carries explicit provenance (`source_verified`, `user_edited`, or `manual`) in both the UI and copied plain-text outputs so manual additions are never misrepresented as client-confirmed facts.
+- **Three-Way Classification Guardrails:** Rule-based post-processing ensures explicit negations remain `Confirmed` exclusions, tentative phrasing (`maybe`, `later`, `possibly`) is forced to `Unclear`, contradictions retain both conflicting quotes, contextually ambiguous terms (`modern`, `attractive`, `simple`, `premium`, `user-friendly`, `fast`, `scalable`, etc.) are flagged, and contextual missing decisions are checked for website, e-commerce, and mobile app requests.
+- **Prompt-Injection Hardening & Deduplication:** Client requests are delimited as untrusted quoted data inside extraction prompts, instructing the model to ignore embedded override commands. Repeated deliverables are deduplicated in both the Project Brief and Deliverables Checklist.
+- **Seven-Point Consistency Gate:** Before returning any response (and live after user edits), a programmatic validator checks quote integrity, brief isolation, checklist purity, exclusion separation, clarification coverage, question deduplication, and cross-output consistency — distinguishing `blocking` failures from non-blocking `warning` notes.
+- **Production-Safe API Client:** `frontend/src/lib/api.ts` never falls back to `http://127.0.0.1:8000` in production builds, applies a 60-second request timeout, and surfaces clear errors for missing configuration, timeouts, or CORS issues.
 - **Provider-Independent LLM Abstraction:** Clean service layer supporting **Google Gemini** (`gemini-3.5-flash-lite`), **OpenAI**, **Anthropic Claude**, and any **OpenAI-compatible** endpoint (`Groq`, `OpenRouter`, `Together`, `vLLM`) with structured JSON parsing, Pydantic v2 schema validation, timeouts, rate-limit handling, and bounded retries.
 - **Zero-Database, Privacy-First Design:** No user accounts, no persistent database, and no server-side storage of client text. Temporary workspace state survives page refreshes within the same browser tab via `sessionStorage`. Routine backend logs omit request bodies and API keys.
 - **Editorial Split-Pane Interface:** Responsive Next.js + TypeScript + Tailwind CSS workspace with a sticky immutable source manuscript panel, interactive inline quote highlighting, inline requirement editing/reclassification, and one-click copy feedback.
@@ -355,18 +358,21 @@ cd backend
 .\.venv\Scripts\pytest.exe -v
 ```
 
-Covered test cases (16 tests):
+Covered test cases (**28 passed** in `backend/app/tests/`):
 - Clear deliverables split atomically and verified verbatim
 - Tentative wording forced to `Unclear` and excluded from deliverables checklist
-- Explicit exclusions (`No login required`) kept as `Confirmed` exclusions, never deliverables
+- Explicit exclusions (`No login`, `No payments`, `No accounts`) kept as `Confirmed` exclusions, never deliverables
 - Contradictory statements retaining both conflicting quotes as `Unclear`
 - Mixed requirement splitting (login `Confirmed`, authentication method `Missing`)
-- Missing responsibility detection with zero invented quotations
-- Subjective/vague language detection (`modern`, `user-friendly`)
+- Contextual missing decisions (website copy/hosting, contact form destination, e-commerce payment/shipping, mobile target platforms)
+- Subjective/vague language detection (`modern`, `attractive`, `simple`, `premium`, `user-friendly`, `fast`)
+- Underspecified input, prompt-injection guardrail, repeated-requirement deduplication, and irrelevant text handling
 - Fabricated quote rejection and retry-once orchestration
 - Consistency check catching excluded features inside the deliverables checklist
-- Simulated API timeout returning `HTTP 504` (no false success)
-- Health endpoint and empty-input validation (`HTTP 422`)
+- API error paths: empty input (`422`), oversized request (`413`), rate limit (`429`), malformed JSON (`502`), missing API key (`503`), and simulated timeout (`504`)
+
+Live AI Evaluation (`backend/scripts/live_eval.py` against `gemini-3.5-flash-lite`):
+- **10 / 10** evaluation cases completed with `consistency_passed: true` and `0` unverified quotes displayed.
 
 Run frontend type-check and production build:
 

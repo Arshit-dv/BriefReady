@@ -70,6 +70,14 @@ VAGUE_TERM_CATALOG: dict[str, tuple[str, str]] = {
         "Intuitiveness is subjective unless tied to specific user journeys.",
         "Specify the top user tasks that must be completed with minimal friction.",
     ),
+    "attractive": (
+        "\"Attractive\" is subjective and depends on audience and brand positioning.",
+        "Share visual references, mood boards, or brand guidelines.",
+    ),
+    "premium": (
+        "\"Premium\" can imply custom editorial design, photography, motion, or typography.",
+        "Clarify what visual polish or brand references define a premium result.",
+    ),
 }
 
 
@@ -115,6 +123,25 @@ def enforce_classification_rules(
                         "is_tentative": False,
                         "priority": rec.priority or "MEDIUM",
                         "verification_status": "not_applicable",
+                    }
+                )
+            )
+            next_index += 1
+            continue
+
+        # Rule 1b: Guard against duplicate/short vague-only quotes marked Confirmed as deliverable.
+        if (
+            rec.classification == "Confirmed"
+            and rec.requirement_type == "deliverable"
+            and quote_text.strip().lower() in ("website", "good website", "app", "modern website")
+        ):
+            updated.append(
+                rec.model_copy(
+                    update={
+                        "classification": "Unclear",
+                        "priority": "HIGH",
+                        "reason": "Too underspecified to commit as a confirmed deliverable without concrete scope.",
+                        "clarification_needed": "Which specific pages, screens, or features should be delivered?",
                     }
                 )
             )
@@ -387,6 +414,47 @@ def enforce_classification_rules(
             "Who will handle the domain name and hosting setup?",
             "MEDIUM",
             "responsibility",
+        )
+
+    # Contextual e-commerce missing decisions (only when commerce/ordering is explicitly mentioned).
+    mentions_ecommerce = any(
+        w in lower_orig
+        for w in ("e-commerce", "ecommerce", "online store", "checkout", "shopping cart", "order online", "sell products")
+    )
+    mentions_payment_provider = any(
+        w in lower_orig for w in ("stripe", "razorpay", "paypal", "upi", "cod", "cash on delivery", "payment gateway", "no payment")
+    )
+    if mentions_ecommerce and not mentions_payment_provider and not _has_missing_topic(("payment", "gateway", "checkout")):
+        _add_missing(
+            "Payment provider and accepted methods",
+            "Online purchasing/commerce is mentioned without specifying a payment gateway or accepted payment methods.",
+            "Which payment provider and payment methods should be supported (e.g., Stripe, Razorpay, cards, UPI, or cash on delivery)?",
+            "HIGH",
+            "decision",
+        )
+
+    mentions_shipping = any(
+        w in lower_orig for w in ("shipping", "delivery zone", "fulfilment", "fulfillment", "courier", "pickup only", "digital only")
+    )
+    if mentions_ecommerce and not mentions_shipping and not _has_missing_topic(("shipping", "fulfilment", "fulfillment", "delivery")):
+        _add_missing(
+            "Shipping, delivery zones, and fulfilment workflow",
+            "An e-commerce or ordering request does not specify shipping regions, rates, or fulfilment handling.",
+            "What shipping regions, delivery options, and fulfilment workflow should be supported?",
+            "HIGH",
+            "decision",
+        )
+
+    # Contextual mobile app missing decisions (only when a mobile app is requested).
+    mentions_mobile = any(w in lower_orig for w in ("mobile app", "ios app", "android app", "app for customers"))
+    mentions_platform = any(w in lower_orig for w in ("ios", "android", "iphone", "play store", "app store", "react native", "flutter"))
+    if mentions_mobile and not mentions_platform and not _has_missing_topic(("platform", "ios", "android")):
+        _add_missing(
+            "Target mobile platforms (iOS / Android)",
+            "A mobile app is requested without specifying whether it targets iOS, Android, or both.",
+            "Should the mobile app target iOS, Android, or both platforms?",
+            "HIGH",
+            "decision",
         )
 
     return updated, enriched_vague
