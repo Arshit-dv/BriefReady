@@ -148,7 +148,7 @@ stateDiagram-v2
 
     Unclear --> QuestionsAndTBC : Becomes H/M/L Question + "To be confirmed"
     Missing --> QuestionsAndTBC : Becomes H/M/L Question + "To be confirmed"
-    Rejected --> AuditNotice : Excluded from outputs; reported to user
+    Rejected --> AuditNotice : Excluded from outputs and reported to user
 ```
 
 ---
