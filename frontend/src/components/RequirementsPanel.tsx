@@ -9,10 +9,14 @@ import type {
   VagueTermFlag,
 } from "@/lib/types";
 
+export type ReqTab = "All" | "Confirmed" | "Unclear" | "Missing" | "Vague" | "Rejected";
+
 interface RequirementsPanelProps {
   records: RequirementRecord[];
   vagueTerms: VagueTermFlag[];
   rejectedRecords: RejectedRecord[];
+  activeTab: ReqTab;
+  onTabChange: (tab: ReqTab) => void;
   activeHighlightId: string | null;
   onHighlight: (target: HighlightTarget) => void;
   onUpdateRecord: (
@@ -20,8 +24,6 @@ interface RequirementsPanelProps {
     patch: Partial<Pick<RequirementRecord, "description" | "classification">>
   ) => void;
 }
-
-type ReqTab = "Confirmed" | "Unclear" | "Missing" | "Vague" | "Rejected";
 
 const BADGE_STYLE: Record<Classification, string> = {
   Confirmed: "border-confirmed-border bg-confirmed-bg text-confirmed-ink",
@@ -33,11 +35,12 @@ export function RequirementsPanel({
   records,
   vagueTerms,
   rejectedRecords,
+  activeTab: tab,
+  onTabChange: setTab,
   activeHighlightId,
   onHighlight,
   onUpdateRecord,
 }: RequirementsPanelProps) {
-  const [tab, setTab] = useState<ReqTab>("Confirmed");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftDesc, setDraftDesc] = useState<string>("");
 
@@ -59,6 +62,7 @@ export function RequirementsPanel({
   };
 
   const tabs: Array<{ id: ReqTab; label: string; count: number; accent: string }> = [
+    { id: "All", label: "All", count: records.length, accent: "text-ink" },
     { id: "Confirmed", label: "Confirmed", count: confirmed.length, accent: "text-confirmed-ink" },
     { id: "Unclear", label: "Unclear", count: unclear.length, accent: "text-unclear-ink" },
     { id: "Missing", label: "Missing", count: missing.length, accent: "text-missing-ink" },
@@ -74,7 +78,13 @@ export function RequirementsPanel({
   }
 
   const displayedRecords =
-    tab === "Confirmed" ? confirmed : tab === "Unclear" ? unclear : missing;
+    tab === "All"
+      ? records
+      : tab === "Confirmed"
+      ? confirmed
+      : tab === "Unclear"
+      ? unclear
+      : missing;
 
   return (
     <div className="space-y-4">
@@ -103,11 +113,13 @@ export function RequirementsPanel({
       </div>
 
       {/* Requirement Cards */}
-      {(tab === "Confirmed" || tab === "Unclear" || tab === "Missing") && (
+      {(tab === "All" || tab === "Confirmed" || tab === "Unclear" || tab === "Missing") && (
         <div className="space-y-3">
           {displayedRecords.length === 0 ? (
             <div className="border border-dashed border-rule-strong bg-sheet/60 px-6 py-10 text-center text-sm text-ink-muted">
-              No records currently classified as {tab}.
+              {tab === "All"
+                ? "No requirement records extracted."
+                : `No records currently classified as ${tab}.`}
             </div>
           ) : (
             displayedRecords.map((rec) => {
@@ -288,9 +300,14 @@ export function RequirementsPanel({
         </div>
       )}
 
-      {/* Vague Terms Tab */}
-      {tab === "Vague" && (
-        <div className="space-y-3">
+      {/* Vague Terms Section (shown on Vague tab and at bottom of All tab) */}
+      {(tab === "Vague" || (tab === "All" && vagueTerms.length > 0)) && (
+        <div className={tab === "All" ? "space-y-3 border-t border-rule pt-4" : "space-y-3"}>
+          {tab === "All" && (
+            <h3 className="font-mono text-[11px] uppercase tracking-[0.12em] text-ink-muted">
+              Vague Terms ({vagueTerms.length})
+            </h3>
+          )}
           {vagueTerms.length === 0 ? (
             <div className="border border-dashed border-rule-strong bg-sheet/60 px-6 py-10 text-center text-sm text-ink-muted">
               No contextually ambiguous expressions flagged.

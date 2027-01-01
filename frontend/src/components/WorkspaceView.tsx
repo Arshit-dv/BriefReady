@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { OriginalRequestPanel } from "./OriginalRequestPanel";
-import { RequirementsPanel } from "./RequirementsPanel";
+import { RequirementsPanel, type ReqTab } from "./RequirementsPanel";
 import { ProjectBriefPanel } from "./ProjectBriefPanel";
 import { ChecklistPanel } from "./ChecklistPanel";
 import { QuestionsPanel } from "./QuestionsPanel";
@@ -32,8 +32,14 @@ export function WorkspaceView({
   onUpdateAnalysis,
 }: WorkspaceViewProps) {
   const [section, setSection] = useState<MainSection>("requirements");
+  const [reqTab, setReqTab] = useState<ReqTab>("All");
   const [highlight, setHighlight] = useState<HighlightTarget | null>(null);
   const [showConsistency, setShowConsistency] = useState(false);
+
+  const openRequirementsTab = (tab: ReqTab) => {
+    setSection("requirements");
+    setReqTab(tab);
+  };
 
   const confirmedCount = analysis.records.filter(
     (r) => r.classification === "Confirmed"
@@ -116,6 +122,7 @@ export function WorkspaceView({
     const target = analysis.records.find((r) => r.id === recordId);
     if (!target) return;
     setSection("requirements");
+    setReqTab(target.classification);
     if (target.classification !== "Missing" && target.evidence.length > 0) {
       setHighlight({
         spans: target.evidence.map((e) => ({
@@ -179,52 +186,84 @@ export function WorkspaceView({
         </div>
       )}
 
-      {/* Editorial Metrics Strip */}
+      {/* Editorial Metrics Strip (clickable navigation cards) */}
       <section className="mb-6 grid grid-cols-2 border border-rule bg-sheet sm:grid-cols-3 lg:grid-cols-6">
-        <div className="border-b border-r border-rule px-4 py-3.5 lg:border-b-0">
+        <button
+          type="button"
+          onClick={() => openRequirementsTab("All")}
+          className={`border-b border-r border-rule px-4 py-3.5 text-left transition-colors hover:bg-well/60 focus:outline-none lg:border-b-0 ${
+            section === "requirements" && reqTab === "All" ? "bg-well/70" : ""
+          }`}
+        >
           <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-ink-muted">
             Total Extracted
           </p>
           <p className="mt-1 font-serif text-3xl leading-none text-ink">
             {analysis.records.length}
           </p>
-        </div>
-        <div className="border-b border-rule px-4 py-3.5 sm:border-r lg:border-b-0">
+        </button>
+        <button
+          type="button"
+          onClick={() => openRequirementsTab("Confirmed")}
+          className={`border-b border-rule px-4 py-3.5 text-left transition-colors hover:bg-confirmed-bg/60 focus:outline-none sm:border-r lg:border-b-0 ${
+            section === "requirements" && reqTab === "Confirmed" ? "bg-confirmed-bg/70" : ""
+          }`}
+        >
           <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-confirmed-ink">
             Confirmed
           </p>
           <p className="mt-1 font-serif text-3xl leading-none text-confirmed-ink">
             {confirmedCount}
           </p>
-        </div>
-        <div className="border-b border-r border-rule px-4 py-3.5 lg:border-b-0">
+        </button>
+        <button
+          type="button"
+          onClick={() => openRequirementsTab("Unclear")}
+          className={`border-b border-r border-rule px-4 py-3.5 text-left transition-colors hover:bg-unclear-bg/60 focus:outline-none lg:border-b-0 ${
+            section === "requirements" && reqTab === "Unclear" ? "bg-unclear-bg/70" : ""
+          }`}
+        >
           <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-unclear-ink">
             Unclear
           </p>
           <p className="mt-1 font-serif text-3xl leading-none text-unclear-ink">
             {unclearCount}
           </p>
-        </div>
-        <div className="border-b border-rule px-4 py-3.5 lg:border-b-0 lg:border-r">
+        </button>
+        <button
+          type="button"
+          onClick={() => openRequirementsTab("Missing")}
+          className={`border-b border-rule px-4 py-3.5 text-left transition-colors hover:bg-missing-bg/60 focus:outline-none lg:border-b-0 lg:border-r ${
+            section === "requirements" && reqTab === "Missing" ? "bg-missing-bg/70" : ""
+          }`}
+        >
           <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-missing-ink">
             Missing
           </p>
           <p className="mt-1 font-serif text-3xl leading-none text-missing-ink">
             {missingCount}
           </p>
-        </div>
-        <div className="border-r border-rule px-4 py-3.5">
+        </button>
+        <button
+          type="button"
+          onClick={() => openRequirementsTab("Vague")}
+          className={`border-r border-rule px-4 py-3.5 text-left transition-colors hover:bg-well/60 focus:outline-none ${
+            section === "requirements" && reqTab === "Vague" ? "bg-well/70" : ""
+          }`}
+        >
           <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-ink-muted">
             Vague Flags
           </p>
           <p className="mt-1 font-serif text-3xl leading-none text-ink">
             {analysis.vague_terms.length}
           </p>
-        </div>
+        </button>
         <button
           type="button"
           onClick={() => setShowConsistency((s) => !s)}
-          className="px-4 py-3.5 text-left transition-colors hover:bg-well/60"
+          className={`px-4 py-3.5 text-left transition-colors hover:bg-well/60 focus:outline-none ${
+            showConsistency ? "bg-well/70" : ""
+          }`}
         >
           <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-ink-muted">
             Consistency
@@ -343,6 +382,8 @@ export function WorkspaceView({
               records={analysis.records}
               vagueTerms={analysis.vague_terms}
               rejectedRecords={analysis.rejected_records}
+              activeTab={reqTab}
+              onTabChange={setReqTab}
               activeHighlightId={highlight?.sourceId ?? null}
               onHighlight={setHighlight}
               onUpdateRecord={handleUpdateRecord}
