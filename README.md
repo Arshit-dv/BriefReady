@@ -110,7 +110,7 @@ sequenceDiagram
     alt Unverified quote detected (Live Mode)
         Ver->>LLM: Retry once with verbatim failure feedback
         LLM-->>Ver: Revised RawExtractionPayload
-        Ver->>Ver: Re-verify; exclude & report remaining failures
+        Ver->>Ver: Re-verify, exclude and report remaining failures
     end
     Ver->>Ver: Enforce exclusions, tentative, conflicts, vague terms & missing decisions
     Ver->>Gate: Assemble Brief (Confirmed only), Checklist & Prioritised Questions
