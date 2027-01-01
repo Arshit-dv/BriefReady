@@ -1,5 +1,7 @@
 import type {
   AnalyzeResponse,
+  BriefEntryMeta,
+  BriefSectionKey,
   ClarificationQuestion,
   ConsistencyCheck,
   ConsistencyReport,
@@ -10,6 +12,14 @@ import type {
 } from "./types";
 
 const TBC = "To be confirmed";
+
+const BRIEF_SECTIONS: BriefSectionKey[] = [
+  "confirmed_deliverables",
+  "confirmed_features",
+  "confirmed_exclusions",
+  "client_responsibilities",
+  "other_established_details",
+];
 
 const PRIORITY_RANK: Record<Priority, number> = {
   HIGH: 0,
@@ -25,46 +35,145 @@ function norm(text: string): string {
     .trim();
 }
 
-function uniquePush(target: string[], seen: Set<string>, value: string): void {
-  const key = norm(value);
-  if (key && !seen.has(key)) {
-    seen.add(key);
-    target.push(value);
+export function ensureBriefEntryMeta(
+  brief: ProjectBrief,
+  section: BriefSectionKey,
+  records?: RequirementRecord[]
+): BriefEntryMeta[] {
+  const items = brief[section];
+  const existing = brief.entry_meta?.[section];
+  if (existing && existing.length === items.length) {
+    return existing;
   }
+
+  return items.map((text, idx) => {
+    if (existing && existing[idx]) {
+      return existing[idx];
+    }
+    const matchingRec = records?.find(
+      (r) => r.classification === "Confirmed" && norm(r.description) === norm(text)
+    );
+    if (matchingRec) {
+      return {
+        provenance: matchingRec.provenance ?? "source_verified",
+        source_record_id: matchingRec.id,
+        original_text: text,
+      };
+    }
+    // If we have records and cannot match the item to any Confirmed record, treat as manual.
+    if (records && records.length > 0) {
+      return { provenance: "manual" };
+    }
+    return { provenance: "source_verified", original_text: text };
+  });
 }
 
 export function buildProjectBriefFromRecords(
   records: RequirementRecord[],
-  existingObjective: string
-): ProjectBrief {
+  existingBrief: ProjectBrief,
+  previousRecords?: RequirementRecord[]
+): { brief: ProjectBrief; editConflicts: string[] } {
   const confirmed = records.filter((r) => r.classification === "Confirmed");
   const open = records.filter((r) => r.classification !== "Confirmed");
+  const editConflicts: string[] = [];
 
-  const deliverables: string[] = [];
-  const features: string[] = [];
-  const exclusions: string[] = [];
-  const responsibilities: string[] = [];
-  const other: string[] = [];
+  // Map existing brief edits/manual entries per section so regeneration never discards user work.
+  const preservedManual: Record<BriefSectionKey, Array<{ text: string; meta: BriefEntryMeta }>> = {
+    confirmed_deliverables: [],
+    confirmed_features: [],
+    confirmed_exclusions: [],
+    client_responsibilities: [],
+    other_established_details: [],
+  };
+  const editedBySourceId = new Map<string, { text: string; meta: BriefEntryMeta; section: BriefSectionKey }>();
 
-  const seenD = new Set<string>();
-  const seenF = new Set<string>();
-  const seenE = new Set<string>();
-  const seenR = new Set<string>();
-  const seenO = new Set<string>();
+  for (const section of BRIEF_SECTIONS) {
+    const items = existingBrief[section];
+    const metas = ensureBriefEntryMeta(existingBrief, section, previousRecords ?? records);
+    items.forEach((text, idx) => {
+      const meta = metas[idx];
+      if (!meta) return;
+      if (meta.provenance === "manual") {
+        if (text.trim()) {
+          preservedManual[section].push({ text, meta: { provenance: "manual" } });
+        }
+      } else if (meta.provenance === "user_edited" && meta.source_record_id) {
+        editedBySourceId.set(meta.source_record_id, { text, meta, section });
+      }
+    });
+  }
+
+  const nextItems: Record<BriefSectionKey, string[]> = {
+    confirmed_deliverables: [],
+    confirmed_features: [],
+    confirmed_exclusions: [],
+    client_responsibilities: [],
+    other_established_details: [],
+  };
+  const nextMeta: Record<BriefSectionKey, BriefEntryMeta[]> = {
+    confirmed_deliverables: [],
+    confirmed_features: [],
+    confirmed_exclusions: [],
+    client_responsibilities: [],
+    other_established_details: [],
+  };
+  const seenPerSection: Record<BriefSectionKey, Set<string>> = {
+    confirmed_deliverables: new Set(),
+    confirmed_features: new Set(),
+    confirmed_exclusions: new Set(),
+    client_responsibilities: new Set(),
+    other_established_details: new Set(),
+  };
+
+  const pushEntry = (section: BriefSectionKey, text: string, meta: BriefEntryMeta) => {
+    const key = norm(text);
+    if (!key || seenPerSection[section].has(key)) return;
+    seenPerSection[section].add(key);
+    nextItems[section].push(text);
+    nextMeta[section].push(meta);
+  };
+
+  const confirmedIds = new Set(confirmed.map((r) => r.id));
 
   for (const rec of confirmed) {
-    if (rec.requirement_type === "exclusion") {
-      uniquePush(exclusions, seenE, rec.description);
-    } else if (rec.requirement_type === "deliverable") {
-      uniquePush(deliverables, seenD, rec.description);
-    } else if (rec.requirement_type === "feature") {
-      uniquePush(features, seenF, rec.description);
-    } else if (rec.requirement_type === "responsibility") {
-      uniquePush(responsibilities, seenR, rec.description);
+    const section: BriefSectionKey =
+      rec.requirement_type === "exclusion"
+        ? "confirmed_exclusions"
+        : rec.requirement_type === "deliverable"
+        ? "confirmed_deliverables"
+        : rec.requirement_type === "feature"
+        ? "confirmed_features"
+        : rec.requirement_type === "responsibility"
+        ? "client_responsibilities"
+        : "other_established_details";
+
+    const preservedEdit = editedBySourceId.get(rec.id);
+    if (preservedEdit && preservedEdit.section === section) {
+      pushEntry(section, preservedEdit.text, preservedEdit.meta);
     } else {
-      uniquePush(other, seenO, rec.description);
+      pushEntry(section, rec.description, {
+        provenance: rec.provenance ?? "source_verified",
+        source_record_id: rec.id,
+        original_text: rec.description,
+      });
     }
   }
+
+  // Re-append preserved manual additions with explicit manual provenance.
+  for (const section of BRIEF_SECTIONS) {
+    for (const entry of preservedManual[section]) {
+      pushEntry(section, entry.text, entry.meta);
+    }
+  }
+
+  // Flag any user-edited brief line whose source record is no longer Confirmed.
+  editedBySourceId.forEach((edited, sourceId) => {
+    if (!confirmedIds.has(sourceId)) {
+      editConflicts.push(
+        `Brief edit "${edited.text}" (${sourceId}) was removed from Confirmed sections because ${sourceId} is no longer Confirmed.`
+      );
+    }
+  });
 
   const open_fields: Record<string, string> = {};
   for (const rec of open) {
@@ -80,13 +189,18 @@ export function buildProjectBriefFromRecords(
   }
 
   return {
-    project_objective: existingObjective.trim() || TBC,
-    confirmed_deliverables: deliverables,
-    confirmed_features: features,
-    confirmed_exclusions: exclusions,
-    client_responsibilities: responsibilities,
-    other_established_details: other,
-    open_fields,
+    brief: {
+      project_objective: existingBrief.project_objective.trim() || TBC,
+      confirmed_deliverables: nextItems.confirmed_deliverables,
+      confirmed_features: nextItems.confirmed_features,
+      confirmed_exclusions: nextItems.confirmed_exclusions,
+      client_responsibilities: nextItems.client_responsibilities,
+      other_established_details: nextItems.other_established_details,
+      open_fields,
+      entry_meta: nextMeta,
+      objective_meta: existingBrief.objective_meta ?? { provenance: "source_verified" },
+    },
+    editConflicts,
   };
 }
 
@@ -96,15 +210,17 @@ export function buildDeliverablesFromRecords(
 ): {
   deliverables_checklist: DeliverableItem[];
   exclusions_list: DeliverableItem[];
+  checklistConflicts: string[];
 } {
-  const checkedBySource = new Map<string, boolean>();
+  const existingBySource = new Map<string, DeliverableItem>();
   const manualItems: DeliverableItem[] = [];
+  const checklistConflicts: string[] = [];
 
   for (const item of existingChecklist) {
     if (item.provenance === "manual" || item.source_record_id === "USER") {
       manualItems.push({ ...item, provenance: "manual" });
     } else {
-      checkedBySource.set(item.source_record_id, item.checked);
+      existingBySource.set(item.source_record_id, item);
     }
   }
 
@@ -112,6 +228,7 @@ export function buildDeliverablesFromRecords(
   const exclusions_list: DeliverableItem[] = [];
   const seenD = new Set<string>();
   const seenE = new Set<string>();
+  const activeConfirmedDeliverableIds = new Set<string>();
   let dIdx = 1;
   let eIdx = 1;
 
@@ -120,7 +237,6 @@ export function buildDeliverablesFromRecords(
     if (rec.is_tentative || rec.is_conflict) continue;
 
     const key = norm(rec.description);
-    const provenance = rec.provenance ?? "source_verified";
 
     if (rec.requirement_type === "exclusion") {
       if (seenE.has(key)) continue;
@@ -131,26 +247,45 @@ export function buildDeliverablesFromRecords(
         source_record_id: rec.id,
         evidence_quote: rec.quote ?? "",
         checked: false,
-        provenance,
+        provenance: rec.provenance ?? "source_verified",
       });
     } else if (rec.requirement_type === "deliverable") {
       if (seenD.has(key)) continue;
       seenD.add(key);
+      activeConfirmedDeliverableIds.add(rec.id);
+
+      const prev = existingBySource.get(rec.id);
+      const preserveUserLabel = prev?.provenance === "user_edited";
       deliverables_checklist.push({
         id: `DEL-${String(dIdx++).padStart(3, "0")}`,
-        label: rec.description,
+        label: preserveUserLabel && prev ? prev.label : rec.description,
         source_record_id: rec.id,
         evidence_quote: rec.quote ?? "",
-        checked: checkedBySource.get(rec.id) ?? false,
-        provenance,
+        checked: prev?.checked ?? false,
+        provenance: preserveUserLabel
+          ? "user_edited"
+          : rec.provenance ?? "source_verified",
+        original_label: prev?.original_label ?? rec.description,
       });
     }
   }
 
-  // Keep user-added manual items visibly marked as manual additions.
+  // Warn if a user-edited checklist item had its source record reclassified away from Confirmed.
+  existingBySource.forEach((prev, sourceId) => {
+    if (
+      prev.provenance === "user_edited" &&
+      !activeConfirmedDeliverableIds.has(sourceId)
+    ) {
+      checklistConflicts.push(
+        `Checklist edit "${prev.label}" (${sourceId}) is no longer a Confirmed deliverable and was removed from the confirmed list.`
+      );
+    }
+  });
+
   return {
     deliverables_checklist: [...deliverables_checklist, ...manualItems],
     exclusions_list,
+    checklistConflicts,
   };
 }
 
@@ -187,6 +322,7 @@ export function buildQuestionsFromRecords(
 
     const priority: Priority = rec.priority || existing?.priority || "MEDIUM";
     const key = norm(questionText);
+    const provenance = existing?.provenance ?? "source_verified";
 
     const prev = grouped.get(key);
     if (prev) {
@@ -199,6 +335,10 @@ export function buildQuestionsFromRecords(
         ...prev,
         priority: strongerPriority,
         source_record_ids: mergedIds,
+        provenance:
+          prev.provenance === "user_edited" || provenance === "user_edited"
+            ? "user_edited"
+            : "source_verified",
       });
     } else {
       grouped.set(key, {
@@ -208,6 +348,7 @@ export function buildQuestionsFromRecords(
         rationale: rec.reason,
         source_record_ids: [rec.id],
         source_classification: rec.classification,
+        provenance,
       });
     }
   }
@@ -225,7 +366,8 @@ export function buildQuestionsFromRecords(
 }
 
 export function evaluateWorkspaceConsistency(
-  analysis: AnalyzeResponse
+  analysis: AnalyzeResponse,
+  extraWarnings: string[] = []
 ): ConsistencyReport {
   const {
     original_text,
@@ -237,7 +379,7 @@ export function evaluateWorkspaceConsistency(
   } = analysis;
 
   const checks: ConsistencyCheck[] = [];
-  const warnings: string[] = [];
+  const warnings: string[] = [...extraWarnings];
   const recordMap = new Map(records.map((r) => [r.id, r]));
 
   // 1. Evidence quote integrity
@@ -275,22 +417,38 @@ export function evaluateWorkspaceConsistency(
   const nonConfirmedDescs = new Set(
     records.filter((r) => r.classification !== "Confirmed").map((r) => norm(r.description))
   );
-  const briefConfirmedItems = [
-    ...project_brief.confirmed_deliverables,
-    ...project_brief.confirmed_features,
-    ...project_brief.confirmed_exclusions,
-    ...project_brief.client_responsibilities,
-    ...project_brief.other_established_details,
-  ];
-  const leaked = briefConfirmedItems.filter((item) =>
-    nonConfirmedDescs.has(norm(item))
-  );
+  const leaked: string[] = [];
+  let manualBriefCount = 0;
+  let editedBriefCount = 0;
+
+  for (const section of BRIEF_SECTIONS) {
+    const items = project_brief[section];
+    const metas = ensureBriefEntryMeta(project_brief, section, records);
+    items.forEach((item, idx) => {
+      const meta = metas[idx];
+      if (meta?.provenance === "manual") {
+        if (item.trim()) manualBriefCount += 1;
+        return;
+      }
+      if (meta?.provenance === "user_edited") {
+        editedBriefCount += 1;
+      }
+      if (meta?.source_record_id) {
+        const rec = recordMap.get(meta.source_record_id);
+        if (rec && rec.classification !== "Confirmed") {
+          leaked.push(`${item} (${rec.id} is ${rec.classification})`);
+        }
+      } else if (nonConfirmedDescs.has(norm(item))) {
+        leaked.push(item);
+      }
+    });
+  }
   checks.push({
     check_name: "No unconfirmed items in brief",
     passed: leaked.length === 0,
     detail:
       leaked.length === 0
-        ? "Confirmed brief sections contain no Unclear or Missing records."
+        ? "Source-backed brief sections contain only Confirmed records."
         : `Unconfirmed items present in brief: ${leaked.join(", ")}`,
     severity: "blocking",
   });
@@ -394,16 +552,35 @@ export function evaluateWorkspaceConsistency(
     severity: "blocking",
   });
 
-  const manualCount = deliverables_checklist.filter(
+  // Non-blocking provenance & conflict notices
+  const manualChecklistCount = deliverables_checklist.filter(
     (i) => i.provenance === "manual" || i.source_record_id === "USER"
   ).length;
-  if (manualCount > 0) {
-    const msg = `${manualCount} manually added checklist item(s) are labelled as manual additions and are not backed by the client's original request.`;
+  if (manualBriefCount > 0 || editedBriefCount > 0) {
+    const msg = `Project Brief includes ${manualBriefCount} manual addition(s) and ${editedBriefCount} user-edited line(s) — labelled for human review.`;
     warnings.push(msg);
     checks.push({
-      check_name: "Manual additions disclosed",
+      check_name: "Brief provenance disclosed",
       passed: true,
       detail: msg,
+      severity: "warning",
+    });
+  }
+  if (manualChecklistCount > 0) {
+    const msg = `${manualChecklistCount} manually added checklist item(s) are not backed by the client's original request.`;
+    warnings.push(msg);
+    checks.push({
+      check_name: "Checklist manual additions disclosed",
+      passed: true,
+      detail: msg,
+      severity: "warning",
+    });
+  }
+  for (const w of extraWarnings) {
+    checks.push({
+      check_name: "Regeneration conflict notice",
+      passed: true,
+      detail: w,
       severity: "warning",
     });
   }
@@ -421,16 +598,23 @@ export function regenerateFromRecords(
   analysis: AnalyzeResponse,
   nextRecords: RequirementRecord[]
 ): AnalyzeResponse {
-  const project_brief = buildProjectBriefFromRecords(
-    nextRecords,
-    analysis.project_brief.project_objective
-  );
-  const { deliverables_checklist, exclusions_list } =
-    buildDeliverablesFromRecords(nextRecords, analysis.deliverables_checklist);
+  const { brief: project_brief, editConflicts: briefConflicts } =
+    buildProjectBriefFromRecords(
+      nextRecords,
+      analysis.project_brief,
+      analysis.records
+    );
+  const {
+    deliverables_checklist,
+    exclusions_list,
+    checklistConflicts,
+  } = buildDeliverablesFromRecords(nextRecords, analysis.deliverables_checklist);
   const clarification_questions = buildQuestionsFromRecords(
     nextRecords,
     analysis.clarification_questions
   );
+
+  const conflicts = [...briefConflicts, ...checklistConflicts];
 
   const nextAnalysis: AnalyzeResponse = {
     ...analysis,
@@ -455,6 +639,6 @@ export function regenerateFromRecords(
 
   return {
     ...nextAnalysis,
-    consistency: evaluateWorkspaceConsistency(nextAnalysis),
+    consistency: evaluateWorkspaceConsistency(nextAnalysis, conflicts),
   };
 }

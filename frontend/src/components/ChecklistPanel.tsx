@@ -33,6 +33,7 @@ export function ChecklistPanel({
           ? {
               ...item,
               label,
+              original_label: item.original_label ?? item.label,
               provenance:
                 item.provenance === "manual" || item.source_record_id === "USER"
                   ? "manual"

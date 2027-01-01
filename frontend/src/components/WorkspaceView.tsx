@@ -393,6 +393,7 @@ export function WorkspaceView({
           {section === "brief" && (
             <ProjectBriefPanel
               brief={analysis.project_brief}
+              records={analysis.records}
               onChangeBrief={handleUpdateBrief}
             />
           )}

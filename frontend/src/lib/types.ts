@@ -51,6 +51,19 @@ export interface VagueTermFlag {
   linked_record_id: string | null;
 }
 
+export type BriefSectionKey =
+  | "confirmed_deliverables"
+  | "confirmed_features"
+  | "confirmed_exclusions"
+  | "client_responsibilities"
+  | "other_established_details";
+
+export interface BriefEntryMeta {
+  provenance: Provenance;
+  source_record_id?: string;
+  original_text?: string;
+}
+
 export interface ProjectBrief {
   project_objective: string;
   confirmed_deliverables: string[];
@@ -59,6 +72,8 @@ export interface ProjectBrief {
   client_responsibilities: string[];
   other_established_details: string[];
   open_fields: Record<string, string>;
+  entry_meta?: Partial<Record<BriefSectionKey, BriefEntryMeta[]>>;
+  objective_meta?: BriefEntryMeta;
 }
 
 export interface DeliverableItem {
@@ -68,6 +83,7 @@ export interface DeliverableItem {
   evidence_quote: string;
   checked: boolean;
   provenance?: Provenance;
+  original_label?: string;
 }
 
 export interface ClarificationQuestion {
@@ -77,6 +93,7 @@ export interface ClarificationQuestion {
   rationale: string;
   source_record_ids: string[];
   source_classification: Classification;
+  provenance?: Provenance;
 }
 
 export interface ConsistencyCheck {

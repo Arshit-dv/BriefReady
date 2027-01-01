@@ -39,7 +39,9 @@ export function QuestionsPanel({
 }: QuestionsPanelProps) {
   const updateQuestion = (id: string, value: string) => {
     onChangeQuestions(
-      questions.map((q) => (q.id === id ? { ...q, question: value } : q))
+      questions.map((q) =>
+        q.id === id ? { ...q, question: value, provenance: "user_edited" } : q
+      )
     );
   };
 
@@ -105,7 +107,14 @@ export function QuestionsPanel({
                         <CopyButton text={q.question} label="Copy" />
                       </div>
                       <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-rule/70 pt-2 text-[11px] text-ink-muted">
-                        <span>{q.rationale}</span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span>{q.rationale}</span>
+                          {q.provenance === "user_edited" && (
+                            <span className="border border-rule-strong bg-well px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.06em] text-ink-soft">
+                              User-edited
+                            </span>
+                          )}
+                        </div>
                         <div className="flex flex-wrap items-center gap-1.5">
                           {q.source_record_ids.map((rid) => (
                             <button

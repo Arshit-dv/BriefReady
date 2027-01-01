@@ -1,34 +1,62 @@
+import { ensureBriefEntryMeta } from "./workspaceEngine";
 import type {
+  BriefSectionKey,
   ClarificationQuestion,
   DeliverableItem,
   ProjectBrief,
+  RequirementRecord,
 } from "./types";
 
-export function formatBriefAsText(brief: ProjectBrief): string {
+export function formatBriefAsText(
+  brief: ProjectBrief,
+  records?: RequirementRecord[]
+): string {
   const lines: string[] = [];
+  let hasManual = false;
+  let hasEdited = brief.objective_meta?.provenance === "user_edited";
+
+  const objTag =
+    brief.objective_meta?.provenance === "user_edited"
+      ? " [Edited by reviewer]"
+      : "";
+
   lines.push("PROJECT BRIEF");
   lines.push("========================================");
-  lines.push(`Objective: ${brief.project_objective}`);
+  lines.push(`Objective: ${brief.project_objective}${objTag}`);
   lines.push("");
 
-  const addSection = (title: string, items: string[]) => {
+  const addSection = (title: string, section: BriefSectionKey) => {
+    const items = brief[section];
+    const metas = ensureBriefEntryMeta(brief, section, records);
     lines.push(title.toUpperCase());
     if (items.length === 0) {
       lines.push("- To be confirmed");
     } else {
-      items.forEach((item) => lines.push(`- ${item}`));
+      items.forEach((item, idx) => {
+        if (!item.trim()) return;
+        const prov = metas[idx]?.provenance ?? "source_verified";
+        if (prov === "manual") {
+          hasManual = true;
+          lines.push(`- ${item} [Manual addition — confirm with client]`);
+        } else if (prov === "user_edited") {
+          hasEdited = true;
+          lines.push(`- ${item} [Edited by reviewer]`);
+        } else {
+          lines.push(`- ${item}`);
+        }
+      });
     }
     lines.push("");
   };
 
-  addSection("Confirmed Deliverables", brief.confirmed_deliverables);
+  addSection("Confirmed Deliverables", "confirmed_deliverables");
   if (brief.confirmed_features.length > 0) {
-    addSection("Confirmed Features", brief.confirmed_features);
+    addSection("Confirmed Features", "confirmed_features");
   }
-  addSection("Confirmed Exclusions", brief.confirmed_exclusions);
-  addSection("Client Responsibilities", brief.client_responsibilities);
+  addSection("Confirmed Exclusions", "confirmed_exclusions");
+  addSection("Client Responsibilities", "client_responsibilities");
   if (brief.other_established_details.length > 0) {
-    addSection("Other Established Details", brief.other_established_details);
+    addSection("Other Established Details", "other_established_details");
   }
 
   const openEntries = Object.entries(brief.open_fields);
@@ -38,7 +66,15 @@ export function formatBriefAsText(brief: ProjectBrief): string {
     lines.push("");
   }
 
-  lines.push("Note: Assembled strictly from confirmed records (subject to human review).");
+  if (hasManual || hasEdited) {
+    lines.push(
+      "Note: Contains user-edited and/or manually added entries labelled inline above. Items without a tag are backed by confirmed records from the original request."
+    );
+  } else {
+    lines.push(
+      "Note: Assembled from source-verified Confirmed records (subject to human review)."
+    );
+  }
   return lines.join("\n").trim();
 }
 
@@ -100,7 +136,8 @@ export function formatQuestionsAsText(
     lines.push("");
     lines.push(`${level} PRIORITY`);
     group.forEach((q, idx) => {
-      lines.push(`${idx + 1}. ${q.question}`);
+      const tag = q.provenance === "user_edited" ? " [Edited by reviewer]" : "";
+      lines.push(`${idx + 1}. ${q.question}${tag}`);
     });
   });
   return lines.join("\n").trim();
